@@ -55,103 +55,53 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Generate Luxury Vault Icons & Notification Graphics
+      - name: Generate App Icon (Uploaded Image or White Geometric Fallback) & Notifications
         run: |
           python3 - << 'PYEOF'
-          import os, io, math
+          import os, io, glob
           import cairosvg
           from PIL import Image
 
-          # 1. Luxury 3D Gold & Emerald Vault App Icon (Text-free)
-          gear_rects = ""
-          for i in range(12):
-              ang = i * 30
-              gear_rects += f'<rect x="242" y="42" width="28" height="34" rx="7" fill="url(#gGold)" opacity="0.88" transform="rotate({ang} 256 256)"/>'
+          imgs = []
+          for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.JPEG", "*.PNG"):
+              imgs.extend(glob.glob(ext))
+          custom_path = sorted(imgs)[0] if imgs else None
 
-          app_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-            <defs>
-              <radialGradient id="bgRad" cx="50%" cy="42%" r="65%">
-                <stop offset="0%" stop-color="#141E33"/>
-                <stop offset="55%" stop-color="#090E1A"/>
-                <stop offset="100%" stop-color="#05080F"/>
-              </radialGradient>
-              <linearGradient id="gGold" x1="80" y1="60" x2="432" y2="452" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#FFF7CC"/>
-                <stop offset="0.35%" stop-color="#F6D365"/>
-                <stop offset="70%" stop-color="#D4AF37"/>
-                <stop offset="100%" stop-color="#78520A"/>
-              </linearGradient>
-              <linearGradient id="gGoldDark" x1="120" y1="100" x2="392" y2="412" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#D4AF37"/>
-                <stop offset="100%" stop-color="#5C3D06"/>
-              </linearGradient>
-              <radialGradient id="emGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#34D399" stop-opacity="0.45"/>
-                <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
-              </radialGradient>
-            </defs>
-            <rect width="512" height="512" fill="url(#bgRad)"/>
-            <circle cx="256" cy="256" r="220" fill="url(#emGlow)"/>
-            {gear_rects}
-            <circle cx="256" cy="256" r="196" fill="#070B14" stroke="url(#gGold)" stroke-width="8"/>
-            <circle cx="256" cy="256" r="176" fill="none" stroke="url(#gGold)" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 8"/>
-            <path d="M256 98 L138 148 V246 C138 332 188 398 256 424 C324 398 374 332 374 246 V148 L256 98 Z" fill="url(#gGold)"/>
-            <path d="M256 116 L154 160 V245 C154 321 198 380 256 404 C314 380 358 321 358 245 V160 L256 116 Z" fill="#080D1A" stroke="url(#gGoldDark)" stroke-width="3"/>
-            <circle cx="256" cy="248" r="56" fill="none" stroke="url(#gGold)" stroke-width="8"/>
-            <circle cx="256" cy="248" r="36" fill="#0D1526" stroke="#34D399" stroke-width="4"/>
-            <path d="M256 226 L271 248 L256 270 L241 248 Z" fill="#34D399"/>
-            <circle cx="256" cy="248" r="7" fill="#FFF7CC"/>
-          </svg>'''
+          if custom_path:
+              src = Image.open(custom_path).convert("RGBA")
+              w, h = src.size
+              side = min(w, h)
+              left = (w - side) // 2
+              top = (h - side) // 2
+              app_img = src.crop((left, top, left + side, top + side)).resize((512, 512), Image.LANCZOS)
+              bg_rgb = app_img.getpixel((4, 4))[:3]
+              bg_hex = "#{:02x}{:02x}{:02x}".format(*bg_rgb)
+              fg_bg = (bg_rgb[0], bg_rgb[1], bg_rgb[2], 255)
+          else:
+              geo_svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+                <rect width="512" height="512" fill="#FFFFFF"/>
+                <polygon points="256,36 446,146 446,366 256,476 66,366 66,146" fill="none" stroke="#E2E8F0" stroke-width="6"/>
+                <polygon points="256,76 412,166 412,346 256,436 100,346 100,166" fill="#F8FAFC" stroke="#D4AF37" stroke-width="5"/>
+                <polygon points="256,120 374,188 374,324 256,392 138,324 138,188" fill="#090E1A" stroke="#D4AF37" stroke-width="4"/>
+                <polygon points="256,158 340,256 256,354 172,256" fill="none" stroke="#FDE68A" stroke-width="5"/>
+                <circle cx="256" cy="256" r="36" fill="#D4AF37"/>
+                <circle cx="256" cy="256" r="16" fill="#090E1A"/>
+              </svg>'''
+              png_bytes = cairosvg.svg2png(bytestring=geo_svg.encode('utf-8'))
+              app_img = Image.open(io.BytesIO(png_bytes)).convert('RGBA')
+              bg_hex = "#FFFFFF"
+              fg_bg = (255, 255, 255, 255)
 
-          # 2. Pure White Monochrome Status Bar Icon (Android tints it gold)
           stat_svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
             <path d="M48 8 L16 21 V45 C16 66 29 82 48 89 C67 82 80 66 80 45 V21 L48 8 Z M48 26 C57 26 64 33 64 42 C64 49 60 54 54 57 L57 70 H39 L42 57 C36 54 32 49 32 42 C32 33 39 26 48 26 Z" fill="#FFFFFF" fill-rule="evenodd"/>
           </svg>'''
+          stat_img = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=stat_svg.encode('utf-8')))).convert('RGBA')
 
-          # 3. Wide Luxury Notification Banner (900x450, text-free)
-          banner_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450">
-            <defs>
-              <radialGradient id="bBg" cx="50%" cy="50%" r="65%">
-                <stop offset="0%" stop-color="#141F38"/>
-                <stop offset="60%" stop-color="#090E1A"/>
-                <stop offset="100%" stop-color="#04070E"/>
-              </radialGradient>
-              <linearGradient id="bGold" x1="250" y1="60" x2="650" y2="390" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#FFF7CC"/>
-                <stop offset="45%" stop-color="#D4AF37"/>
-                <stop offset="100%" stop-color="#78520A"/>
-              </linearGradient>
-              <radialGradient id="bGlow" cx="50%" cy="50%" r="45%">
-                <stop offset="0%" stop-color="#34D399" stop-opacity="0.32"/>
-                <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
-              </radialGradient>
-            </defs>
-            <rect width="900" height="450" fill="url(#bBg)"/>
-            <rect x="18" y="18" width="864" height="414" rx="28" fill="none" stroke="url(#bGold)" stroke-opacity="0.45" stroke-width="2.5"/>
-            <circle cx="450" cy="225" r="240" fill="url(#bGlow)"/>
-            <circle cx="450" cy="225" r="170" fill="none" stroke="url(#bGold)" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="10 8"/>
-            <circle cx="450" cy="225" r="138" fill="none" stroke="url(#bGold)" stroke-opacity="0.55" stroke-width="3"/>
-            <path d="M120 225 H275 M625 225 H780" stroke="url(#bGold)" stroke-opacity="0.45" stroke-width="2"/>
-            <circle cx="120" cy="225" r="6" fill="#34D399"/>
-            <circle cx="780" cy="225" r="6" fill="#34D399"/>
-            <path d="M450 105 L356 145 V222 C356 290 396 342 450 364 C504 342 544 290 544 222 V145 L450 105 Z" fill="url(#bGold)"/>
-            <path d="M450 120 L370 155 V221 C370 281 405 328 450 347 C495 328 530 281 530 221 V155 L450 120 Z" fill="#080D1A"/>
-            <circle cx="450" cy="224" r="44" fill="none" stroke="url(#bGold)" stroke-width="6"/>
-            <path d="M450 203 L463 224 L450 245 L437 224 Z" fill="#34D399"/>
-            <circle cx="450" cy="224" r="6" fill="#FFF7CC"/>
-          </svg>'''
-
-          def svg_to_img(svg_str):
-              png_bytes = cairosvg.svg2png(bytestring=svg_str.encode('utf-8'))
-              return Image.open(io.BytesIO(png_bytes)).convert('RGBA')
-
-          app_img = svg_to_img(app_svg)
-          stat_img = svg_to_img(stat_svg)
-          banner_img = svg_to_img(banner_svg)
+          banner_img = Image.new("RGBA", (900, 450), fg_bg)
+          emblem_b = app_img.resize((360, 360), Image.LANCZOS)
+          banner_img.paste(emblem_b, (270, 45), emblem_b)
 
           res_dir = "android/app/src/main/res"
-
-          # Legacy + Adaptive Launcher Icons
           mipmap_sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           fg_sizes = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
 
@@ -165,8 +115,8 @@ jobs:
           for dpi, sz in fg_sizes.items():
               d = os.path.join(res_dir, f"mipmap-{dpi}")
               os.makedirs(d, exist_ok=True)
-              fg = Image.new("RGBA", (sz, sz), (7, 11, 20, 255))
-              inner = int(sz * 0.68)
+              fg = Image.new("RGBA", (sz, sz), fg_bg)
+              inner = int(sz * 0.72)
               icon_part = app_img.resize((inner, inner), Image.LANCZOS)
               offset = (sz - inner) // 2
               fg.paste(icon_part, (offset, offset), icon_part)
@@ -175,16 +125,14 @@ jobs:
           val_dir = os.path.join(res_dir, "values")
           os.makedirs(val_dir, exist_ok=True)
           with open(os.path.join(val_dir, "ic_launcher_background.xml"), "w") as f:
-              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#070B14</color>\n</resources>\n')
+              f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">{bg_hex}</color>\n</resources>\n')
 
-          # Notification Status Bar Icon
           stat_sizes = {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}
           for dpi, sz in stat_sizes.items():
               d = os.path.join(res_dir, f"drawable-{dpi}")
               os.makedirs(d, exist_ok=True)
               stat_img.resize((sz, sz), Image.LANCZOS).save(os.path.join(d, "ic_stat_darkx.png"))
 
-          # Large Notification Icon & Wide Banner
           d_xxx = os.path.join(res_dir, "drawable-xxxhdpi")
           os.makedirs(d_xxx, exist_ok=True)
           app_img.resize((256, 256), Image.LANCZOS).save(os.path.join(d_xxx, "dx_notif_large.png"))
