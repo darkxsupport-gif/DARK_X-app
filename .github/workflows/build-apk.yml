@@ -32,12 +32,13 @@ jobs:
           npx cap init "DARK_X" "com.darkx.pro" --web-dir www
           npx cap add android
 
-      - name: Configure Permissions and Icon
+      - name: Configure Permissions and Pure Luxury Icon
         run: |
-          python3 -m pip install -q pillow
+          python3 -m pip install -q cairosvg pillow
           python3 - << 'EOF'
-          import os
-          from PIL import Image, ImageDraw, ImageFont
+          import os, io, math
+          import cairosvg
+          from PIL import Image
 
           manifest = "android/app/src/main/AndroidManifest.xml"
           with open(manifest, "r", encoding="utf-8") as f:
@@ -56,6 +57,62 @@ jobs:
           with open(manifest, "w", encoding="utf-8") as f:
               f.write(txt)
 
+          ticks = []
+          for a in range(0, 360, 15):
+              rad = math.radians(a)
+              r1 = 210 if a % 45 == 0 else 220
+              r2 = 232
+              x1, y1 = 256 + r1 * math.cos(rad), 256 + r1 * math.sin(rad)
+              x2, y2 = 256 + r2 * math.cos(rad), 256 + r2 * math.sin(rad)
+              sw = 4.5 if a % 45 == 0 else 2.2
+              ticks.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#fde68a" stroke-width="{sw}" stroke-linecap="round" opacity="0.88"/>')
+
+          teeth = []
+          for a in range(0, 360, 30):
+              rad = math.radians(a)
+              x1, y1 = 256 + 178 * math.cos(rad), 256 + 178 * math.sin(rad)
+              x2, y2 = 256 + 196 * math.cos(rad), 256 + 196 * math.sin(rad)
+              teeth.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#d4af37" stroke-width="14" stroke-linecap="butt" opacity="0.45"/>')
+
+          svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+            <defs>
+              <radialGradient id="bg" cx="50%" cy="35%" r="72%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="55%" stop-color="#0b1120"/>
+                <stop offset="100%" stop-color="#04070e"/>
+              </radialGradient>
+              <linearGradient id="gold" x1="10%" y1="10%" x2="90%" y2="90%">
+                <stop offset="0%" stop-color="#fff7cc"/>
+                <stop offset="35%" stop-color="#facc15"/>
+                <stop offset="68%" stop-color="#d4af37"/>
+                <stop offset="100%" stop-color="#78520a"/>
+              </linearGradient>
+              <linearGradient id="goldDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#d4af37"/>
+                <stop offset="100%" stop-color="#5c3d06"/>
+              </linearGradient>
+              <linearGradient id="em" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#6ee7b7"/>
+                <stop offset="100%" stop-color="#059669"/>
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" fill="url(#bg)"/>
+            <circle cx="256" cy="256" r="236" fill="none" stroke="url(#gold)" stroke-width="6" opacity="0.9"/>
+            <circle cx="256" cy="256" r="204" fill="#070b14" stroke="url(#goldDark)" stroke-width="4"/>
+            {"".join(teeth)}
+            <circle cx="256" cy="256" r="176" fill="#090e1a" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+            {"".join(ticks)}
+            <path d="M256 102 L146 148 V246 C146 322 194 388 256 410 C318 388 366 322 366 246 V148 Z" fill="url(#gold)"/>
+            <path d="M256 120 L162 160 V245 C162 310 203 368 256 388 C309 368 350 310 350 245 V160 Z" fill="#080d19"/>
+            <path d="M256 138 L178 171 V244 C178 300 212 350 256 368 C300 350 334 300 334 244 V171 Z" fill="rgba(212,175,55,0.08)" stroke="rgba(253,230,138,0.38)" stroke-width="2"/>
+            <polygon points="256,184 302,248 256,312 210,248" fill="url(#em)" stroke="#fff7cc" stroke-width="4"/>
+            <polygon points="256,210 282,248 256,286 230,248" fill="#064e3b" stroke="#a7f3d0" stroke-width="2.5"/>
+            <circle cx="256" cy="248" r="11" fill="#fff7cc"/>
+          </svg>'''
+
+          png_bytes = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=512, output_height=512)
+          base = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
+
           sizes = {
               "mipmap-mdpi": 48,
               "mipmap-hdpi": 72,
@@ -63,13 +120,6 @@ jobs:
               "mipmap-xxhdpi": 144,
               "mipmap-xxxhdpi": 192
           }
-          base = Image.new("RGBA", (512, 512), (8, 12, 24, 255))
-          d = ImageDraw.Draw(base)
-          d.ellipse((26, 26, 486, 486), outline=(212, 175, 55, 255), width=14)
-          d.ellipse((54, 54, 458, 458), fill=(15, 23, 42, 255), outline=(253, 230, 138, 180), width=6)
-          d.polygon([(256, 110), (375, 160), (375, 275), (256, 395), (137, 275), (137, 160)], fill=(22, 30, 52, 255), outline=(212, 175, 55, 255))
-          d.line([(205, 255), (242, 295), (315, 205)], fill=(52, 211, 153, 255), width=22, joint="curve")
-
           for folder, sz in sizes.items():
               p = f"android/app/src/main/res/{folder}"
               os.makedirs(p, exist_ok=True)
