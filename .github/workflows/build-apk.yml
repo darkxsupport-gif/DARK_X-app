@@ -1,0 +1,91 @@
+name: Build DARK_X APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Fetch DARK_X files
+        run: |
+          mkdir -p www
+          curl -fsSL https://raw.githubusercontent.com/darkxsupport-gif/DARK_X-pro/main/index.html -o www/index.html
+          curl -fsSL https://raw.githubusercontent.com/darkxsupport-gif/DARK_X-pro/main/privacy.html -o www/privacy.html || true
+
+      - name: Setup Capacitor Android
+        run: |
+          npm install
+          npx cap init "DARK_X" "com.darkx.pro" --web-dir www
+          npx cap add android
+
+      - name: Configure Permissions and Icon
+        run: |
+          python3 -m pip install -q pillow
+          python3 - << 'EOF'
+          import os
+          from PIL import Image, ImageDraw, ImageFont
+
+          manifest = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest, "r", encoding="utf-8") as f:
+              txt = f.read()
+          perms = [
+              "android.permission.INTERNET",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION"
+          ]
+          add = "\n".join([f'    <uses-permission android:name="{p}" />' for p in perms if p not in txt])
+          if add:
+              txt = txt.replace("<application", add + "\n    <application", 1)
+          with open(manifest, "w", encoding="utf-8") as f:
+              f.write(txt)
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+          base = Image.new("RGBA", (512, 512), (8, 12, 24, 255))
+          d = ImageDraw.Draw(base)
+          d.ellipse((26, 26, 486, 486), outline=(212, 175, 55, 255), width=14)
+          d.ellipse((54, 54, 458, 458), fill=(15, 23, 42, 255), outline=(253, 230, 138, 180), width=6)
+          d.polygon([(256, 110), (375, 160), (375, 275), (256, 395), (137, 275), (137, 160)], fill=(22, 30, 52, 255), outline=(212, 175, 55, 255))
+          d.line([(205, 255), (242, 295), (315, 205)], fill=(52, 211, 153, 255), width=22, joint="curve")
+
+          for folder, sz in sizes.items():
+              p = f"android/app/src/main/res/{folder}"
+              os.makedirs(p, exist_ok=True)
+              im = base.resize((sz, sz), Image.LANCZOS)
+              im.save(f"{p}/ic_launcher.png")
+              im.save(f"{p}/ic_launcher_round.png")
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload DARK_X APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARK_X-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
