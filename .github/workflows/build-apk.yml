@@ -8,125 +8,216 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout DARK_X-app
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Fetch DARK_X files
+      - name: Install SVG & Image tools
         run: |
-          mkdir -p www
-          curl -fsSL https://raw.githubusercontent.com/darkxsupport-gif/DARK_X-pro/main/index.html -o www/index.html
-          curl -fsSL https://raw.githubusercontent.com/darkxsupport-gif/DARK_X-pro/main/privacy.html -o www/privacy.html || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-cairosvg python3-pil
 
-      - name: Setup Capacitor Android
+      - name: Prepare www and Capacitor config
+        run: |
+          mkdir -p www/assets
+          curl -fsSL "https://raw.githubusercontent.com/darkxsupport-gif/DARK_X-pro/main/index.html" -o www/index.html
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.darkx.pro",
+            "appName": "DARK_X",
+            "webDir": "www",
+            "plugins": {
+              "LocalNotifications": {
+                "smallIcon": "ic_stat_darkx",
+                "iconColor": "#D4AF37"
+              }
+            }
+          }
+          EOF
+
+      - name: Install dependencies & Add Android
         run: |
           npm install
-          npx cap init "DARK_X" "com.darkx.pro" --web-dir www
-          npx cap add android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
-      - name: Configure Permissions and Pure Luxury Icon
+      - name: Generate Luxury Vault Icons & Notification Graphics
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq python3-cairosvg python3-pil
-          python3 - << 'EOF'
+          python3 - << 'PYEOF'
           import os, io, math
           import cairosvg
           from PIL import Image
 
-          manifest = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest, "r", encoding="utf-8") as f:
-              txt = f.read()
+          # 1. Luxury 3D Gold & Emerald Vault App Icon (Text-free)
+          gear_rects = ""
+          for i in range(12):
+              ang = i * 30
+              gear_rects += f'<rect x="242" y="42" width="28" height="34" rx="7" fill="url(#gGold)" opacity="0.88" transform="rotate({ang} 256 256)"/>'
+
+          app_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+            <defs>
+              <radialGradient id="bgRad" cx="50%" cy="42%" r="65%">
+                <stop offset="0%" stop-color="#141E33"/>
+                <stop offset="55%" stop-color="#090E1A"/>
+                <stop offset="100%" stop-color="#05080F"/>
+              </radialGradient>
+              <linearGradient id="gGold" x1="80" y1="60" x2="432" y2="452" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FFF7CC"/>
+                <stop offset="0.35%" stop-color="#F6D365"/>
+                <stop offset="70%" stop-color="#D4AF37"/>
+                <stop offset="100%" stop-color="#78520A"/>
+              </linearGradient>
+              <linearGradient id="gGoldDark" x1="120" y1="100" x2="392" y2="412" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D4AF37"/>
+                <stop offset="100%" stop-color="#5C3D06"/>
+              </linearGradient>
+              <radialGradient id="emGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#34D399" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="512" height="512" fill="url(#bgRad)"/>
+            <circle cx="256" cy="256" r="220" fill="url(#emGlow)"/>
+            {gear_rects}
+            <circle cx="256" cy="256" r="196" fill="#070B14" stroke="url(#gGold)" stroke-width="8"/>
+            <circle cx="256" cy="256" r="176" fill="none" stroke="url(#gGold)" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 8"/>
+            <path d="M256 98 L138 148 V246 C138 332 188 398 256 424 C324 398 374 332 374 246 V148 L256 98 Z" fill="url(#gGold)"/>
+            <path d="M256 116 L154 160 V245 C154 321 198 380 256 404 C314 380 358 321 358 245 V160 L256 116 Z" fill="#080D1A" stroke="url(#gGoldDark)" stroke-width="3"/>
+            <circle cx="256" cy="248" r="56" fill="none" stroke="url(#gGold)" stroke-width="8"/>
+            <circle cx="256" cy="248" r="36" fill="#0D1526" stroke="#34D399" stroke-width="4"/>
+            <path d="M256 226 L271 248 L256 270 L241 248 Z" fill="#34D399"/>
+            <circle cx="256" cy="248" r="7" fill="#FFF7CC"/>
+          </svg>'''
+
+          # 2. Pure White Monochrome Status Bar Icon (Android tints it gold)
+          stat_svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+            <path d="M48 8 L16 21 V45 C16 66 29 82 48 89 C67 82 80 66 80 45 V21 L48 8 Z M48 26 C57 26 64 33 64 42 C64 49 60 54 54 57 L57 70 H39 L42 57 C36 54 32 49 32 42 C32 33 39 26 48 26 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+          </svg>'''
+
+          # 3. Wide Luxury Notification Banner (900x450, text-free)
+          banner_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450">
+            <defs>
+              <radialGradient id="bBg" cx="50%" cy="50%" r="65%">
+                <stop offset="0%" stop-color="#141F38"/>
+                <stop offset="60%" stop-color="#090E1A"/>
+                <stop offset="100%" stop-color="#04070E"/>
+              </radialGradient>
+              <linearGradient id="bGold" x1="250" y1="60" x2="650" y2="390" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FFF7CC"/>
+                <stop offset="45%" stop-color="#D4AF37"/>
+                <stop offset="100%" stop-color="#78520A"/>
+              </linearGradient>
+              <radialGradient id="bGlow" cx="50%" cy="50%" r="45%">
+                <stop offset="0%" stop-color="#34D399" stop-opacity="0.32"/>
+                <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="900" height="450" fill="url(#bBg)"/>
+            <rect x="18" y="18" width="864" height="414" rx="28" fill="none" stroke="url(#bGold)" stroke-opacity="0.45" stroke-width="2.5"/>
+            <circle cx="450" cy="225" r="240" fill="url(#bGlow)"/>
+            <circle cx="450" cy="225" r="170" fill="none" stroke="url(#bGold)" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="10 8"/>
+            <circle cx="450" cy="225" r="138" fill="none" stroke="url(#bGold)" stroke-opacity="0.55" stroke-width="3"/>
+            <path d="M120 225 H275 M625 225 H780" stroke="url(#bGold)" stroke-opacity="0.45" stroke-width="2"/>
+            <circle cx="120" cy="225" r="6" fill="#34D399"/>
+            <circle cx="780" cy="225" r="6" fill="#34D399"/>
+            <path d="M450 105 L356 145 V222 C356 290 396 342 450 364 C504 342 544 290 544 222 V145 L450 105 Z" fill="url(#bGold)"/>
+            <path d="M450 120 L370 155 V221 C370 281 405 328 450 347 C495 328 530 281 530 221 V155 L450 120 Z" fill="#080D1A"/>
+            <circle cx="450" cy="224" r="44" fill="none" stroke="url(#bGold)" stroke-width="6"/>
+            <path d="M450 203 L463 224 L450 245 L437 224 Z" fill="#34D399"/>
+            <circle cx="450" cy="224" r="6" fill="#FFF7CC"/>
+          </svg>'''
+
+          def svg_to_img(svg_str):
+              png_bytes = cairosvg.svg2png(bytestring=svg_str.encode('utf-8'))
+              return Image.open(io.BytesIO(png_bytes)).convert('RGBA')
+
+          app_img = svg_to_img(app_svg)
+          stat_img = svg_to_img(stat_svg)
+          banner_img = svg_to_img(banner_svg)
+
+          res_dir = "android/app/src/main/res"
+
+          # Legacy + Adaptive Launcher Icons
+          mipmap_sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          fg_sizes = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
+
+          for dpi, sz in mipmap_sizes.items():
+              d = os.path.join(res_dir, f"mipmap-{dpi}")
+              os.makedirs(d, exist_ok=True)
+              resized = app_img.resize((sz, sz), Image.LANCZOS)
+              resized.save(os.path.join(d, "ic_launcher.png"))
+              resized.save(os.path.join(d, "ic_launcher_round.png"))
+
+          for dpi, sz in fg_sizes.items():
+              d = os.path.join(res_dir, f"mipmap-{dpi}")
+              os.makedirs(d, exist_ok=True)
+              fg = Image.new("RGBA", (sz, sz), (7, 11, 20, 255))
+              inner = int(sz * 0.68)
+              icon_part = app_img.resize((inner, inner), Image.LANCZOS)
+              offset = (sz - inner) // 2
+              fg.paste(icon_part, (offset, offset), icon_part)
+              fg.save(os.path.join(d, "ic_launcher_foreground.png"))
+
+          val_dir = os.path.join(res_dir, "values")
+          os.makedirs(val_dir, exist_ok=True)
+          with open(os.path.join(val_dir, "ic_launcher_background.xml"), "w") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#070B14</color>\n</resources>\n')
+
+          # Notification Status Bar Icon
+          stat_sizes = {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}
+          for dpi, sz in stat_sizes.items():
+              d = os.path.join(res_dir, f"drawable-{dpi}")
+              os.makedirs(d, exist_ok=True)
+              stat_img.resize((sz, sz), Image.LANCZOS).save(os.path.join(d, "ic_stat_darkx.png"))
+
+          # Large Notification Icon & Wide Banner
+          d_xxx = os.path.join(res_dir, "drawable-xxxhdpi")
+          os.makedirs(d_xxx, exist_ok=True)
+          app_img.resize((256, 256), Image.LANCZOS).save(os.path.join(d_xxx, "dx_notif_large.png"))
+          app_img.resize((256, 256), Image.LANCZOS).save("www/assets/dx-notif-emblem.png")
+          banner_img.save("www/assets/dx-notif-banner.png")
+          PYEOF
+
+      - name: Ensure Android Permissions in Manifest
+        run: |
+          python3 - << 'PYEOF'
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              xml = f.read()
           perms = [
               "android.permission.INTERNET",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.VIBRATE",
               "android.permission.CAMERA",
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
               "android.permission.ACCESS_FINE_LOCATION",
               "android.permission.ACCESS_COARSE_LOCATION"
           ]
-          add = "\n".join([f'    <uses-permission android:name="{p}" />' for p in perms if p not in txt])
-          if add:
-              txt = txt.replace("<application", add + "\n    <application", 1)
-          with open(manifest, "w", encoding="utf-8") as f:
-              f.write(txt)
-
-          ticks = []
-          for a in range(0, 360, 15):
-              rad = math.radians(a)
-              r1 = 210 if a % 45 == 0 else 220
-              r2 = 232
-              x1, y1 = 256 + r1 * math.cos(rad), 256 + r1 * math.sin(rad)
-              x2, y2 = 256 + r2 * math.cos(rad), 256 + r2 * math.sin(rad)
-              sw = 4.5 if a % 45 == 0 else 2.2
-              ticks.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#fde68a" stroke-width="{sw}" stroke-linecap="round" opacity="0.88"/>')
-
-          teeth = []
-          for a in range(0, 360, 30):
-              rad = math.radians(a)
-              x1, y1 = 256 + 178 * math.cos(rad), 256 + 178 * math.sin(rad)
-              x2, y2 = 256 + 196 * math.cos(rad), 256 + 196 * math.sin(rad)
-              teeth.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#d4af37" stroke-width="14" stroke-linecap="butt" opacity="0.45"/>')
-
-          svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-            <defs>
-              <radialGradient id="bg" cx="50%" cy="35%" r="72%">
-                <stop offset="0%" stop-color="#1e293b"/>
-                <stop offset="55%" stop-color="#0b1120"/>
-                <stop offset="100%" stop-color="#04070e"/>
-              </radialGradient>
-              <linearGradient id="gold" x1="10%" y1="10%" x2="90%" y2="90%">
-                <stop offset="0%" stop-color="#fff7cc"/>
-                <stop offset="35%" stop-color="#facc15"/>
-                <stop offset="68%" stop-color="#d4af37"/>
-                <stop offset="100%" stop-color="#78520a"/>
-              </linearGradient>
-              <linearGradient id="goldDark" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#d4af37"/>
-                <stop offset="100%" stop-color="#5c3d06"/>
-              </linearGradient>
-              <linearGradient id="em" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#6ee7b7"/>
-                <stop offset="100%" stop-color="#059669"/>
-              </linearGradient>
-            </defs>
-            <rect width="512" height="512" fill="url(#bg)"/>
-            <circle cx="256" cy="256" r="236" fill="none" stroke="url(#gold)" stroke-width="6" opacity="0.9"/>
-            <circle cx="256" cy="256" r="204" fill="#070b14" stroke="url(#goldDark)" stroke-width="4"/>
-            {"".join(teeth)}
-            <circle cx="256" cy="256" r="176" fill="#090e1a" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-            {"".join(ticks)}
-            <path d="M256 102 L146 148 V246 C146 322 194 388 256 410 C318 388 366 322 366 246 V148 Z" fill="url(#gold)"/>
-            <path d="M256 120 L162 160 V245 C162 310 203 368 256 388 C309 368 350 310 350 245 V160 Z" fill="#080d19"/>
-            <path d="M256 138 L178 171 V244 C178 300 212 350 256 368 C300 350 334 300 334 244 V171 Z" fill="rgba(212,175,55,0.08)" stroke="rgba(253,230,138,0.38)" stroke-width="2"/>
-            <polygon points="256,184 302,248 256,312 210,248" fill="url(#em)" stroke="#fff7cc" stroke-width="4"/>
-            <polygon points="256,210 282,248 256,286 230,248" fill="#064e3b" stroke="#a7f3d0" stroke-width="2.5"/>
-            <circle cx="256" cy="248" r="11" fill="#fff7cc"/>
-          </svg>'''
-
-          png_bytes = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=512, output_height=512)
-          base = Image.open(io.BytesIO(png_bytes)).convert("RGBA")
-
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192
-          }
-          for folder, sz in sizes.items():
-              p = f"android/app/src/main/res/{folder}"
-              os.makedirs(p, exist_ok=True)
-              im = base.resize((sz, sz), Image.LANCZOS)
-              im.save(f"{p}/ic_launcher.png")
-              im.save(f"{p}/ic_launcher_round.png")
-          EOF
+          inject = ""
+          for perm in perms:
+              if perm not in xml:
+                  inject += f'    <uses-permission android:name="{perm}" />\n'
+          if inject:
+              xml = xml.replace("<application", inject + "    <application", 1)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(xml)
+          PYEOF
+          npx cap copy android
 
       - name: Build Debug APK
         run: |
@@ -134,8 +225,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload DARK_X APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DARK_X-APK
+          name: DARK_X-app-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
