@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "804196969894",
+    "project_id": "dark-x-pro-859df",
+    "storage_bucket": "dark-x-pro-859df.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:804196969894:android:42ba44a2206cf4d770b367",
+        "android_client_info": {
+          "package_name": "com.darkx.pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCczyi31jjm2DEBEWr_VIldl1ruLegtDZw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
