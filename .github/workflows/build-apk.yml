@@ -173,14 +173,58 @@ jobs:
           PYEOF
           npx cap copy android
 
-      - name: Build Debug APK
+      - name: Auto-bump versionCode
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          NEW_CODE=$((100 + RUN_NUM))
+          for GRADLE in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$GRADLE" ]; then
+              sed -i -E "s/(versionCode[[:space:]]*=*[[:space:]]*)[0-9]+/\1${NEW_CODE}/" "$GRADLE"
+              echo "Updated $GRADLE:"
+              grep -n "versionCode" "$GRADLE" || true
+            fi
+          done
+
+      - name: Build APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Sign APK with Fixed Keystore
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "ERROR: Missing KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret!"
+            exit 1
+          fi
+          echo "$KS_B64" | tr -d '\r\n ' | base64 -d > darkx.jks
+          ALIAS=$(keytool -list -v -keystore darkx.jks -storepass "$KS_PASS" | awk -F': ' '/Alias name:/{print $2; exit}')
+          if [ -z "$ALIAS" ]; then
+            echo "ERROR: Could not read alias from keystore. Check KEYSTORE_PASSWORD!"
+            exit 1
+          fi
+          echo "Detected alias: $ALIAS"
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n1)
+          cp android/app/build/outputs/apk/debug/app-debug.apk app-unsigned.apk
+          zip -d app-unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" || true
+          "$BUILD_TOOLS/zipalign" -f -p 4 app-unsigned.apk app-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks darkx.jks \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KS_PASS" \
+            --out DARK_X-signed.apk \
+            app-aligned.apk
+          "$BUILD_TOOLS/apksigner" verify DARK_X-signed.apk
+          rm -f darkx.jks app-unsigned.apk app-aligned.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DARK_X-app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: DARK_X-app-signed
+          path: DARK_X-signed.apk
