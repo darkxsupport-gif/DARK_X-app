@@ -154,18 +154,27 @@ jobs:
               xml = f.read()
           perms = [
               "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.VIBRATE",
+              "android.permission.WAKE_LOCK",
               "android.permission.CAMERA",
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
               "android.permission.ACCESS_FINE_LOCATION",
               "android.permission.ACCESS_COARSE_LOCATION"
           ]
+          features = [
+              '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '<uses-feature android:name="android.hardware.microphone" android:required="false" />'
+          ]
           inject = ""
           for perm in perms:
               if perm not in xml:
                   inject += f'    <uses-permission android:name="{perm}" />\n'
+          for feat in features:
+              if feat.split('"')[1] not in xml:
+                  inject += f'    {feat}\n'
           if inject:
               xml = xml.replace("<application", inject + "    <application", 1)
               with open(p, "w", encoding="utf-8") as f:
